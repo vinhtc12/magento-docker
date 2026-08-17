@@ -1,0 +1,186 @@
+name: magento-dev
+
+x-php-common: &php-common
+  volumes:
+    - ./www:/var/www/html:cached
+    - ./php/php.ini:/usr/local/etc/php/conf.d/zz-custom.ini:ro
+  environment:
+    COMPOSER_MEMORY_LIMIT: -1
+    XDEBUG_MODE: "${XDEBUG_MODE:-off}"
+    XDEBUG_CONFIG: "client_host=host.docker.internal client_port=9003"
+    PHP_IDE_CONFIG: "serverName=docker"
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  networks:
+    - magento
+  restart: unless-stopped
+
+services:
+  # ==================== NGINX (reverse proxy + web server) ====================
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./www:/var/www/html:cached
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/includes:/etc/nginx/includes:ro
+      - /Users/vinh/Projects/hotmobile:/var/www/html/hotmobile:cached
+      - /Users/vinh/Projects/stihl:/var/www/html/stihl:cached
+    depends_on:
+      - php74
+      - php81
+      - php82
+      - php83
+    networks:
+      - magento
+    restart: unless-stopped
+
+  # ==================== PHP-FPM (multi version) ====================
+  php74:
+    <<: *php-common
+    build:
+      context: ./php
+      args: { PHP_VERSION: "7.4" }
+    volumes:
+      - ./www:/var/www/html:cached
+      - ./php/php.ini:/usr/local/etc/php/conf.d/zz-custom.ini:ro
+      - /Users/vinh/Projects/hotmobile:/var/www/html/hotmobile:cached
+
+  php81:
+    <<: *php-common
+    build:
+      context: ./php
+      args: { PHP_VERSION: "8.1" }
+    volumes:
+      - ./www:/var/www/html:cached
+      - ./php/php.ini:/usr/local/etc/php/conf.d/zz-custom.ini:ro
+      - /Users/vinh/Projects/stihl:/var/www/html/stihl:cached
+
+  php82:
+    <<: *php-common
+    build:
+      context: ./php
+      args: { PHP_VERSION: "8.2" }
+
+  php83:
+    <<: *php-common
+    build:
+      context: ./php
+      args: { PHP_VERSION: "8.3" }
+
+  # ==================== DATABASE ====================
+  mysql57:
+    image: mysql:5.7
+    platform: linux/amd64
+    command: --max_allowed_packet=256M --sql-mode=""
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+    ports:
+      - "3357:3306"
+    volumes:
+      - mysql57-data:/var/lib/mysql
+    networks:
+      - magento
+    restart: unless-stopped
+
+  mysql80:
+    image: mysql:8.0
+    command: --max_allowed_packet=256M
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+    ports:
+      - "3380:3306"
+    volumes:
+      - mysql80-data:/var/lib/mysql
+    networks:
+      - magento
+    restart: unless-stopped
+
+  # ==================== SEARCH (chạy song song) ====================
+  elasticsearch7:
+    image: docker.elastic.co/elasticsearch/elasticsearch:7.17.22
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    ports:
+      - "9200:9200"
+    volumes:
+      - es7-data:/usr/share/elasticsearch/data
+    ulimits:
+      memlock: { soft: -1, hard: -1 }
+    networks:
+      - magento
+    restart: unless-stopped
+
+  opensearch2:
+    image: opensearchproject/opensearch:2.12.0
+    environment:
+      - discovery.type=single-node
+      - plugins.security.disabled=true
+      - DISABLE_INSTALL_DEMO_CONFIG=true
+      - "OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m"
+      - "OPENSEARCH_INITIAL_ADMIN_PASSWORD=Magento@Dev123"
+    ports:
+      - "9201:9200"          # host dùng 9201, trong network vẫn là 9200
+    volumes:
+      - os2-data:/usr/share/opensearch/data
+    ulimits:
+      memlock: { soft: -1, hard: -1 }
+    networks:
+      - magento
+    restart: unless-stopped
+
+  # ==================== CACHE / SESSION ====================
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    networks:
+      - magento
+    restart: unless-stopped
+
+  # ==================== TOOLS ====================
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025"   # Web UI
+      - "1025:1025"   # SMTP
+    networks:
+      - magento
+    restart: unless-stopped
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    environment:
+      PMA_HOSTS: mysql57,mysql80
+      PMA_USER: root
+      PMA_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      UPLOAD_LIMIT: 512M
+    ports:
+      - "8081:80"
+    networks:
+      - magento
+    restart: unless-stopped
+
+  adminer:
+    image: adminer:latest
+    environment:
+      ADMINER_DEFAULT_SERVER: mysql80
+    ports:
+      - "8082:8080"
+    networks:
+      - magento
+    restart: unless-stopped
+
+volumes:
+  mysql57-data:
+  mysql80-data:
+  es7-data:
+  os2-data:
+
+networks:
+  magento:
+    driver: bridge
