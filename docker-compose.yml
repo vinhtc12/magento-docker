@@ -28,11 +28,13 @@ services:
       - ./nginx/includes:/etc/nginx/includes:ro
       - /Users/vinh/Projects/hotmobile:/var/www/html/hotmobile:cached
       - /Users/vinh/Projects/stihl:/var/www/html/stihl:cached
+      - /Users/vinh/Projects/magento-fresh:/var/www/html/magento-fresh:cached
     depends_on:
       - php74
       - php81
       - php82
       - php83
+      - php84
     networks:
       - magento
     restart: unless-stopped
@@ -69,6 +71,16 @@ services:
     build:
       context: ./php
       args: { PHP_VERSION: "8.3" }
+
+  php84:
+    <<: *php-common
+    build:
+      context: ./php
+      args: { PHP_VERSION: "8.4" }
+    volumes:
+      - ./www:/var/www/html:cached
+      - ./php/php.ini:/usr/local/etc/php/conf.d/zz-custom.ini:ro
+      - /Users/vinh/Projects/magento-fresh:/var/www/html/magento-fresh:cached
 
   # ==================== DATABASE ====================
   mysql57:

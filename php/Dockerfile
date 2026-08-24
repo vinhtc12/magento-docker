@@ -13,7 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # ---- PHP extensions cần cho Magento 2 ----
 RUN docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
     && docker-php-ext-install -j$(nproc) \
-        bcmath gd intl mysqli pdo_mysql soap sockets xsl zip opcache
+        bcmath ftp gd intl mysqli pdo_mysql soap sockets xsl zip opcache
 
 # ---- Xdebug (7.4 cần bản 3.1.6, PHP 8.x dùng bản mới nhất) ----
 RUN if [ "${PHP_VERSION}" = "7.4" ]; then \
@@ -35,5 +35,9 @@ WORKDIR /var/www/html
 # Cho phép www-data dùng git trong mounted volume
 RUN git config --global --add safe.directory '*' \
     && su www-data -s /bin/sh -c "git config --global --add safe.directory '*'" || true
+
+# Composer cache dir cho www-data (mặc định /var/www thuộc root, không ghi được)
+RUN mkdir -p /var/www/.cache /var/www/.composer \
+    && chown -R www-data:www-data /var/www/.cache /var/www/.composer
 
 USER www-data
